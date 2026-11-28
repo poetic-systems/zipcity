@@ -460,8 +460,8 @@ type CityCandidate = cityabbrev.Candidate
 
 // CitiesMatching ranks the cities seen in a state as readings of an
 // abbreviated city name, for a caller with no ZIP Code to look the city up
-// by: initialism (NY for NEW YORK), prefix, vowels dropped (GLNDL), then a
-// fuzzy match. Strongest rule first. Like ZipsKnownFor it is a starting
+// by: initialism (NY for NEW YORK), vowels dropped (GLNDL), then a fuzzy
+// match. Strongest rule first. Like ZipsKnownFor it is a starting
 // point, not an answer: an empty result is not evidence against the
 // abbreviation. See poetic-systems/zipcity#83.
 func (zc *ZipCity) CitiesMatching(state, abbr string) []CityCandidate {
@@ -469,4 +469,35 @@ func (zc *ZipCity) CitiesMatching(state, abbr string) []CityCandidate {
 	zips := zc.zipsByStateCity()
 	return cityabbrev.Match(bloomkeys.City(abbr), zc.citiesByState()[state],
 		func(city string) int { return len(zips[state+":"+city]) })
+}
+
+// CitiesMatchingStreet is CitiesMatching for a caller who also has the street
+// line. A candidate city the street has been seen in (as written, or by one
+// of its directional variants, as MatchCityStateAndStreet does) is marked
+// StreetFound and ranked ahead of every candidate it was not, keeping
+// CitiesMatching's order within each group. A street that matches nowhere
+// changes nothing, and an empty street is CitiesMatching.
+//
+// The street check is a bloom filter, so a hit can be a false positive, and a
+// miss is not evidence against a city: the street may simply not be in the
+// data. See poetic-systems/zipcity#83.
+func (zc *ZipCity) CitiesMatchingStreet(state, abbr, street string) []CityCandidate {
+	out := zc.CitiesMatching(state, abbr)
+	if strings.TrimSpace(street) == "" {
+		return out
+	}
+	for i := range out {
+		m, err := zc.MatchCityStateAndStreet(out[i].City, state, street)
+		out[i].StreetFound = err == nil && (m.Exact || len(m.Variants) > 0)
+	}
+	slices.SortStableFunc(out, func(a, b CityCandidate) int {
+		switch {
+		case a.StreetFound == b.StreetFound:
+			return 0
+		case a.StreetFound:
+			return -1
+		}
+		return 1
+	})
+	return out
 }

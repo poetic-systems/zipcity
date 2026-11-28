@@ -52,3 +52,39 @@ func BenchmarkCitiesMatchingFuzzyFallback(b *testing.B) {
 		zc.CitiesMatching("CA", "GLNEDALE") // transposition: only Fuzzy reaches it
 	}
 }
+
+func TestCitiesMatchingStreet(t *testing.T) {
+	zc, err := zipcity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same ranking as CitiesMatching when there is no street to ask about.
+	if got, want := zc.CitiesMatchingStreet("CA", "LA", ""), zc.CitiesMatching("CA", "LA"); len(got) != len(want) || got[0] != want[0] {
+		t.Errorf("empty street changed the result: %v vs %v", got[:1], want[:1])
+	}
+
+	// HOLLYWOOD BLVD is in LOS ANGELES, not in LAKE ARROWHEAD, though both
+	// are initialisms of LA.
+	got := zc.CitiesMatchingStreet("CA", "LA", "HOLLYWOOD BLVD")
+	found := map[string]bool{}
+	for _, c := range got {
+		found[c.City] = c.StreetFound
+	}
+	if !found["LOS ANGELES"] || found["LAKE ARROWHEAD"] {
+		t.Errorf("StreetFound LOS ANGELES=%v LAKE ARROWHEAD=%v, want true/false", found["LOS ANGELES"], found["LAKE ARROWHEAD"])
+	}
+
+	// Candidates the street was seen in come before every candidate it was
+	// not, even a stronger rule's.
+	seenMiss := false
+	for _, c := range zc.CitiesMatchingStreet("CA", "LA", "NORTH SHORE") {
+		if !c.StreetFound {
+			seenMiss = true
+		} else if seenMiss {
+			t.Fatalf("StreetFound %s ranked after a candidate without it", c.City)
+		}
+	}
+	if !seenMiss {
+		t.Error("expected NORTH SHORE to miss some LA candidate")
+	}
+}

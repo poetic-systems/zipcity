@@ -22,12 +22,11 @@ type Rule int
 
 const (
 	Initialism  Rule = iota // NY -> NEW YORK, LA -> LOS ANGELES
-	Prefix                  // SPRINGFLD is not one, SPRING is: SPRING -> SPRINGFIELD
 	Subsequence             // GLNDL -> GLENDALE, BKLYN -> BROOKLYN: first letter kept, rest in order
 	Fuzzy                   // GLNDALE -> GLENDALE, within a Damerau-Levenshtein threshold
 )
 
-var ruleNames = [...]string{"initialism", "prefix", "subsequence", "fuzzy"}
+var ruleNames = [...]string{"initialism", "subsequence", "fuzzy"}
 
 func (r Rule) String() string { return ruleNames[r] }
 
@@ -37,6 +36,11 @@ type Candidate struct {
 	Rule  Rule
 	Score float32 // similarity in [0,1]; 1 for the exact rules
 	Zips  int     // ZIP Codes the name has been seen for: a proxy for how likely a person means it
+
+	// StreetFound is set by a caller that asked whether a street exists in
+	// the city (see zipcity.CitiesMatchingStreet). Bloom filters can give
+	// false positives, so it is a strong signal, not proof.
+	StreetFound bool
 }
 
 // MinFuzzy is the similarity below which Fuzzy does not offer a name.
@@ -96,8 +100,6 @@ func reach(abbr, name string) (Candidate, bool) {
 	switch {
 	case initialism(name) == abbr:
 		return Candidate{City: name, Rule: Initialism, Score: 1}, true
-	case len(abbr) >= 3 && strings.HasPrefix(name, abbr):
-		return Candidate{City: name, Rule: Prefix, Score: 1}, true
 	case subsequence(abbr, name):
 		return Candidate{City: name, Rule: Subsequence, Score: float32(len(abbr)) / float32(len(name))}, true
 	}
