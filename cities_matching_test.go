@@ -88,3 +88,45 @@ func TestCitiesMatchingStreet(t *testing.T) {
 		t.Error("expected NORTH SHORE to miss some LA candidate")
 	}
 }
+
+func BenchmarkCitiesMatchingStreet(b *testing.B) {
+	zc, err := zipcity.New()
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, bc := range []struct{ name, abbr, street string }{
+		{"initialism", "LA", "HOLLYWOOD BLVD"},
+		{"fuzzy-street-found", "GLNEDALE", "BRAND BLVD"},
+		{"fuzzy-street-nowhere", "GLNEDALE", "NO SUCH STREET"},
+	} {
+		zc.CitiesMatchingStreet("CA", bc.abbr, bc.street) // build the indexes
+		b.Run(bc.name, func(b *testing.B) {
+			for range b.N {
+				zc.CitiesMatchingStreet("CA", bc.abbr, bc.street)
+			}
+		})
+	}
+	b.Run("fuzzy-ungated", func(b *testing.B) {
+		for range b.N {
+			zc.CitiesMatching("CA", "GLNEDALE")
+		}
+	})
+}
+
+// A street found nowhere leaves fuzzy with no city to run on.
+func TestCitiesMatchingStreetGatesFuzzy(t *testing.T) {
+	zc, err := zipcity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := zc.CitiesMatching("CA", "GLNEDALE"); len(got) == 0 {
+		t.Fatal("precondition: ungated fuzzy should reach GLENDALE")
+	}
+	if got := zc.CitiesMatchingStreet("CA", "GLNEDALE", "NO SUCH STREET"); len(got) != 0 {
+		t.Errorf("street found nowhere still ran fuzzy: %v", got)
+	}
+	got := zc.CitiesMatchingStreet("CA", "GLNEDALE", "BRAND BLVD")
+	if len(got) == 0 || got[0].City != "GLENDALE" || !got[0].StreetFound {
+		t.Errorf("BRAND BLVD: got %+v, want GLENDALE StreetFound first", got)
+	}
+}

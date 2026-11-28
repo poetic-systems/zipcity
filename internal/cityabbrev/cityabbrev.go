@@ -51,8 +51,10 @@ const MinFuzzy = 0.8
 // expected normalized (bloomkeys.City). A name equal to abbr is not an
 // abbreviation of itself and is skipped. The Fuzzy rule is the expensive one
 // (an edit distance per name) and the weakest, so it only runs when the
-// cheaper rules reached nothing.
-func Match(abbr string, names []string, zips func(name string) int) []Candidate {
+// cheaper rules reached nothing. fuzzyOK, if non-nil, is asked before each
+// edit distance and a name it rejects is skipped: a caller with a cheaper
+// test (a bloom filter lookup) puts it there.
+func Match(abbr string, names []string, zips func(name string) int, fuzzyOK func(name string) bool) []Candidate {
 	abbr = strings.TrimSpace(abbr)
 	if abbr == "" {
 		return nil
@@ -67,7 +69,7 @@ func Match(abbr string, names []string, zips func(name string) int) []Candidate 
 	}
 	if len(out) == 0 {
 		for _, name := range names {
-			if name != abbr {
+			if name != abbr && (fuzzyOK == nil || fuzzyOK(name)) {
 				if c, ok := fuzzy(abbr, name); ok {
 					out = append(out, c)
 				}

@@ -460,35 +460,53 @@ type CityCandidate = cityabbrev.Candidate
 
 // CitiesMatching ranks the cities seen in a state as readings of an
 // abbreviated city name, for a caller with no ZIP Code to look the city up
-// by: initialism (NY for NEW YORK), vowels dropped (GLNDL), then a fuzzy
-// match. Strongest rule first. Like ZipsKnownFor it is a starting
+// by: initialism (NY for NEW YORK), subsequence (GLNDL for GLENDALE: the
+// first letter, then the rest in order), then a fuzzy match. Strongest rule
+// first. Like ZipsKnownFor it is a starting
 // point, not an answer: an empty result is not evidence against the
 // abbreviation. See poetic-systems/zipcity#83.
 func (zc *ZipCity) CitiesMatching(state, abbr string) []CityCandidate {
+	return zc.citiesMatching(state, abbr, nil)
+}
+
+func (zc *ZipCity) citiesMatching(state, abbr string, fuzzyOK func(city string) bool) []CityCandidate {
 	state = bloomkeys.Normalize(state)
 	zips := zc.zipsByStateCity()
 	return cityabbrev.Match(bloomkeys.City(abbr), zc.citiesByState()[state],
-		func(city string) int { return len(zips[state+":"+city]) })
+		func(city string) int { return len(zips[state+":"+city]) }, fuzzyOK)
 }
 
 // CitiesMatchingStreet is CitiesMatching for a caller who also has the street
 // line. A candidate city the street has been seen in (as written, or by one
 // of its directional variants, as MatchCityStateAndStreet does) is marked
 // StreetFound and ranked ahead of every candidate it was not, keeping
-// CitiesMatching's order within each group. A street that matches nowhere
-// changes nothing, and an empty street is CitiesMatching.
+// CitiesMatching's order within each group. The expensive fuzzy rule only
+// runs on cities the street was found in, so a street found nowhere leaves
+// only the initialism and subsequence candidates. An empty street is
+// CitiesMatching.
 //
 // The street check is a bloom filter, so a hit can be a false positive, and a
 // miss is not evidence against a city: the street may simply not be in the
 // data. See poetic-systems/zipcity#83.
 func (zc *ZipCity) CitiesMatchingStreet(state, abbr, street string) []CityCandidate {
-	out := zc.CitiesMatching(state, abbr)
 	if strings.TrimSpace(street) == "" {
-		return out
+		return zc.CitiesMatching(state, abbr)
 	}
+	// The street check (a bloom lookup) is far cheaper than the fuzzy edit
+	// distance, so fuzzy only considers cities the street was found in.
+	seen := map[string]bool{}
+	found := func(city string) bool {
+		f, ok := seen[city]
+		if !ok {
+			m, err := zc.MatchCityStateAndStreet(city, state, street)
+			f = err == nil && (m.Exact || len(m.Variants) > 0)
+			seen[city] = f
+		}
+		return f
+	}
+	out := zc.citiesMatching(state, abbr, found)
 	for i := range out {
-		m, err := zc.MatchCityStateAndStreet(out[i].City, state, street)
-		out[i].StreetFound = err == nil && (m.Exact || len(m.Variants) > 0)
+		out[i].StreetFound = found(out[i].City)
 	}
 	slices.SortStableFunc(out, func(a, b CityCandidate) int {
 		switch {
