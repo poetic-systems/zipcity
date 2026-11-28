@@ -113,7 +113,8 @@ func BenchmarkCitiesMatchingStreet(b *testing.B) {
 	})
 }
 
-// A street found nowhere leaves fuzzy with no city to run on.
+// Fuzzy runs on the cities the street was found in; only a street found
+// nowhere (and no other rule reaching anything) falls back to every city.
 func TestCitiesMatchingStreetGatesFuzzy(t *testing.T) {
 	zc, err := zipcity.New()
 	if err != nil {
@@ -122,10 +123,11 @@ func TestCitiesMatchingStreetGatesFuzzy(t *testing.T) {
 	if got := zc.CitiesMatching("CA", "GLNEDALE"); len(got) == 0 {
 		t.Fatal("precondition: ungated fuzzy should reach GLENDALE")
 	}
-	if got := zc.CitiesMatchingStreet("CA", "GLNEDALE", "NO SUCH STREET"); len(got) != 0 {
-		t.Errorf("street found nowhere still ran fuzzy: %v", got)
+	got := zc.CitiesMatchingStreet("CA", "GLNEDALE", "NO SUCH STREET")
+	if len(got) == 0 || got[0].City != "GLENDALE" || got[0].StreetFound {
+		t.Errorf("street found nowhere: got %+v, want ungated fuzzy GLENDALE, not StreetFound", got)
 	}
-	got := zc.CitiesMatchingStreet("CA", "GLNEDALE", "BRAND BLVD")
+	got = zc.CitiesMatchingStreet("CA", "GLNEDALE", "BRAND BLVD")
 	if len(got) == 0 || got[0].City != "GLENDALE" || !got[0].StreetFound {
 		t.Errorf("BRAND BLVD: got %+v, want GLENDALE StreetFound first", got)
 	}

@@ -53,7 +53,8 @@ const MinFuzzy = 0.8
 // (an edit distance per name) and the weakest, so it only runs when the
 // cheaper rules reached nothing. fuzzyOK, if non-nil, is asked before each
 // edit distance and a name it rejects is skipped: a caller with a cheaper
-// test (a bloom filter lookup) puts it there.
+// test (a bloom filter lookup) puts it there. If the gated pass reaches
+// nothing, fuzzy runs once more without the gate.
 func Match(abbr string, names []string, zips func(name string) int, fuzzyOK func(name string) bool) []Candidate {
 	abbr = strings.TrimSpace(abbr)
 	if abbr == "" {
@@ -67,12 +68,18 @@ func Match(abbr string, names []string, zips func(name string) int, fuzzyOK func
 			}
 		}
 	}
-	if len(out) == 0 {
+	// Fuzzy runs gated by fuzzyOK first; only if that reaches nothing does it
+	// run ungated, so a street found nowhere still gets a fuzzy reading.
+	for pass := 0; len(out) == 0 && pass < 2; pass++ {
+		if pass == 1 && fuzzyOK == nil {
+			break // the first pass was already ungated
+		}
 		for _, name := range names {
-			if name != abbr && (fuzzyOK == nil || fuzzyOK(name)) {
-				if c, ok := fuzzy(abbr, name); ok {
-					out = append(out, c)
-				}
+			if name == abbr || (pass == 0 && fuzzyOK != nil && !fuzzyOK(name)) {
+				continue
+			}
+			if c, ok := fuzzy(abbr, name); ok {
+				out = append(out, c)
 			}
 		}
 	}

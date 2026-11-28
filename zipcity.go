@@ -481,8 +481,9 @@ func (zc *ZipCity) citiesMatching(state, abbr string, fuzzyOK func(city string) 
 // of its directional variants, as MatchCityStateAndStreet does) is marked
 // StreetFound and ranked ahead of every candidate it was not, keeping
 // CitiesMatching's order within each group. The expensive fuzzy rule only
-// runs on cities the street was found in, so a street found nowhere leaves
-// only the initialism and subsequence candidates. An empty street is
+// runs on cities the street was found in first; only when that, and the
+// initialism and subsequence rules, reach nothing does it run on every city.
+// An empty street is
 // CitiesMatching.
 //
 // The street check is a bloom filter, so a hit can be a false positive, and a
