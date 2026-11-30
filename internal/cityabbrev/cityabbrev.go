@@ -140,16 +140,23 @@ func initialism(name string) string {
 	return b.String()
 }
 
+// MaxGap is the most letters of name that may be skipped between two
+// consecutive letters of abbr in a Subsequence reading: BK reaches BROOKLYN
+// (3 skipped) but NY does not reach NORTH BAY (6 skipped). The tail after the
+// last letter is not a gap, so SPRINGF still reaches SPRINGFIELD.
+const MaxGap = 4
+
 // subsequence reports whether abbr starts with name's first letter and the
-// rest of abbr's letters appear in name in order, spaces ignored.
+// rest of abbr's letters appear in name in order, with at most MaxGap letters
+// skipped between consecutive ones. Spaces in name are not letters.
 func subsequence(abbr, name string) bool {
 	if abbr[0] != name[0] {
 		return false
 	}
-	rest := name[1:]
+	rest := strings.ReplaceAll(name[1:], " ", "")
 	for i := 1; i < len(abbr); i++ {
 		j := strings.IndexByte(rest, abbr[i])
-		if j < 0 {
+		if j < 0 || j > MaxGap {
 			return false
 		}
 		rest = rest[j+1:]

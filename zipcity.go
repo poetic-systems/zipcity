@@ -479,8 +479,9 @@ func (zc *ZipCity) citiesMatching(state, abbr string, fuzzyOK func(city string) 
 // CitiesMatchingStreet is CitiesMatching for a caller who also has the street
 // line. A candidate city the street has been seen in (as written, or by one
 // of its directional variants, as MatchCityStateAndStreet does) is marked
-// StreetFound and ranked ahead of every candidate it was not, keeping
-// CitiesMatching's order within each group. The expensive fuzzy rule only
+// StreetFound. The street never outranks a rule: candidates keep
+// CitiesMatching's rule order, and within one rule the StreetFound ones come
+// first. The expensive fuzzy rule only
 // runs on cities the street was found in first; only when that, and the
 // initialism and subsequence rules, reach nothing does it run on every city.
 // An empty street is
@@ -511,8 +512,8 @@ func (zc *ZipCity) CitiesMatchingStreet(state, abbr, street string) []CityCandid
 	}
 	slices.SortStableFunc(out, func(a, b CityCandidate) int {
 		switch {
-		case a.StreetFound == b.StreetFound:
-			return 0
+		case a.Rule != b.Rule || a.StreetFound == b.StreetFound:
+			return 0 // the street breaks ties within a rule; it never reorders rules
 		case a.StreetFound:
 			return -1
 		}

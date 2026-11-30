@@ -3,7 +3,7 @@ package cityabbrev
 import "testing"
 
 func TestMatch(t *testing.T) {
-	names := []string{"NEW YORK", "NEWARK", "GLENDALE", "GLEN ELLYN", "BROOKLYN", "SPRINGFIELD", "SPRING", "LOS ANGELES"}
+	names := []string{"NORTH BAY", "NEW YORK", "NEWARK", "GLENDALE", "GLEN ELLYN", "BROOKLYN", "SPRINGFIELD", "SPRING", "LOS ANGELES"}
 	for _, tc := range []struct {
 		abbr, want string
 		rule       Rule
@@ -33,5 +33,15 @@ func TestMatchRanksByZips(t *testing.T) {
 	got := Match("BK", names, func(n string) int { return zips[n] }, nil)
 	if len(got) != 3 || got[0].City != "BROOKLYN" || got[1].City != "BECKLEY" || got[2].City != "BUCKLEY" {
 		t.Errorf("Match(BK) = %+v, want BROOKLYN, BECKLEY, BUCKLEY by ZIP count", got)
+	}
+}
+
+// A subsequence with a wide gap is not an abbreviation: NY is NEW YORK's
+// initialism, and NORTH BAY (N..Y, 6 letters skipped) is not offered at all.
+func TestMatchSubsequenceGap(t *testing.T) {
+	for _, c := range Match("NY", []string{"NORTH BAY", "NEW YORK"}, nil, nil) {
+		if c.City == "NORTH BAY" {
+			t.Errorf("NY reached NORTH BAY via %v", c.Rule)
+		}
 	}
 }
