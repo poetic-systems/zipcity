@@ -15,6 +15,9 @@ import (
 	"strings"
 
 	"github.com/hbollon/go-edlib"
+	"github.com/poetic-systems/addresstables/cityabbreviations"
+	"github.com/poetic-systems/addresstables/directionals"
+	"github.com/poetic-systems/addresstables/streetsuffixes"
 )
 
 // Rule is how an abbreviation reaches a name, strongest first.
@@ -22,11 +25,12 @@ type Rule int
 
 const (
 	Initialism  Rule = iota // NY -> NEW YORK, LA -> LOS ANGELES
+	Words                   // N HAMPTON -> NORTH HAMPTON, FALLS CH -> FALLS CHURCH: each word is the name's word or a table abbreviation of it
 	Subsequence             // GLNDL -> GLENDALE, BKLYN -> BROOKLYN: first letter kept, rest in order
 	Fuzzy                   // GLNDALE -> GLENDALE, within a Damerau-Levenshtein threshold
 )
 
-var ruleNames = [...]string{"initialism", "subsequence", "fuzzy"}
+var ruleNames = [...]string{"initialism", "words", "subsequence", "fuzzy"}
 
 func (r Rule) String() string { return ruleNames[r] }
 
@@ -109,6 +113,8 @@ func reach(abbr, name string) (Candidate, bool) {
 	switch {
 	case initialism(name) == abbr:
 		return Candidate{City: name, Rule: Initialism, Score: 1}, true
+	case words(abbr, name):
+		return Candidate{City: name, Rule: Words, Score: 1}, true
 	case subsequence(abbr, name):
 		return Candidate{City: name, Rule: Subsequence, Score: float32(len(abbr)) / float32(len(name))}, true
 	}
@@ -126,6 +132,45 @@ func fuzzy(abbr, name string) (Candidate, bool) {
 		return Candidate{City: name, Rule: Fuzzy, Score: s}, true
 	}
 	return Candidate{}, false
+}
+
+// expansions maps a word to the full words the addresstables abbreviation
+// tables say it stands for: MT -> MOUNT, N -> NORTH, HTS -> HEIGHTS.
+var expansions = func() map[string][]string {
+	m := map[string][]string{}
+	add := func(short, full string) {
+		if short != full && !slices.Contains(m[short], full) {
+			m[short] = append(m[short], full)
+		}
+	}
+	for a := range cityabbreviations.All() {
+		add(a.Short, a.Full)
+	}
+	for d := range directionals.English() {
+		add(d.Short, d.Full)
+	}
+	for s := range streetsuffixes.All() {
+		for _, alt := range s.Alt {
+			add(alt, s.Primary)
+		}
+	}
+	return m
+}()
+
+// words reports whether abbr and name have the same number of words (two or
+// more) and each abbr word is name's word or an abbreviation the tables give
+// for it, with at least one word abbreviated.
+func words(abbr, name string) bool {
+	a, n := strings.Fields(abbr), strings.Fields(name)
+	if len(a) < 2 || len(a) != len(n) {
+		return false
+	}
+	for i := range a {
+		if a[i] != n[i] && !slices.Contains(expansions[a[i]], n[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func initialism(name string) string {
@@ -149,8 +194,11 @@ const MaxGap = 4
 // subsequence reports whether abbr starts with name's first letter and the
 // rest of abbr's letters appear in name in order, with at most MaxGap letters
 // skipped between consecutive ones. Spaces in name are not letters.
+//
+// A multi-word name also needs the first letter of each of its words to appear
+// in abbr, in order, however small the gaps: NY does not abbreviate NORTH BAY.
 func subsequence(abbr, name string) bool {
-	if abbr[0] != name[0] {
+	if abbr[0] != name[0] || !hasInitials(abbr, name) {
 		return false
 	}
 	rest := strings.ReplaceAll(name[1:], " ", "")
@@ -160,6 +208,19 @@ func subsequence(abbr, name string) bool {
 			return false
 		}
 		rest = rest[j+1:]
+	}
+	return true
+}
+
+// hasInitials reports whether the first letters of name's words appear in
+// abbr in order.
+func hasInitials(abbr, name string) bool {
+	for _, w := range strings.Fields(name) {
+		j := strings.IndexByte(abbr, w[0])
+		if j < 0 {
+			return false
+		}
+		abbr = abbr[j+1:]
 	}
 	return true
 }

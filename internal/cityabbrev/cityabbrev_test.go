@@ -3,7 +3,7 @@ package cityabbrev
 import "testing"
 
 func TestMatch(t *testing.T) {
-	names := []string{"NORTH BAY", "NEW YORK", "NEWARK", "GLENDALE", "GLEN ELLYN", "BROOKLYN", "SPRINGFIELD", "SPRING", "LOS ANGELES"}
+	names := []string{"NORTH BAY", "NORTH HAMPTON", "LAKE HEIGHTS", "NEW YORK", "NEWARK", "GLENDALE", "GLEN ELLYN", "BROOKLYN", "SPRINGFIELD", "SPRING", "LOS ANGELES"}
 	for _, tc := range []struct {
 		abbr, want string
 		rule       Rule
@@ -15,6 +15,8 @@ func TestMatch(t *testing.T) {
 		{"SPRINGF", "SPRINGFIELD", Subsequence},
 		{"GLENDAL", "GLENDALE", Subsequence},
 		{"GLNEDALE", "GLENDALE", Fuzzy},
+		{"N HAMPTON", "NORTH HAMPTON", Words},
+		{"LAKE HTS", "LAKE HEIGHTS", Words},
 		{"BK", "BROOKLYN", Subsequence},
 		{"BKYN", "BROOKLYN", Subsequence},
 	} {
@@ -43,5 +45,17 @@ func TestMatchSubsequenceGap(t *testing.T) {
 		if c.City == "NORTH BAY" {
 			t.Errorf("NY reached NORTH BAY via %v", c.Rule)
 		}
+	}
+}
+
+// A multi-word name needs each word's initial in the abbreviation: NB reaches
+// NORTH BAY, but NRTHY (gaps of 4 or less) does not, having no B.
+func TestMatchInitials(t *testing.T) {
+	names := []string{"NORTH BAY"}
+	if got := Match("NRTHY", names, nil, nil); len(got) != 0 && got[0].Rule != Fuzzy {
+		t.Errorf("NRTHY reached NORTH BAY via %v", got[0].Rule)
+	}
+	if got := Match("NRTHBY", names, nil, nil); len(got) == 0 || got[0].Rule != Subsequence {
+		t.Errorf("NRTHBY = %+v, want NORTH BAY via subsequence", got)
 	}
 }
