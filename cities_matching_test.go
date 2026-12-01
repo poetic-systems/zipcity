@@ -74,18 +74,32 @@ func TestCitiesMatchingStreet(t *testing.T) {
 		t.Errorf("StreetFound LOS ANGELES=%v LAKE ARROWHEAD=%v, want true/false", found["LOS ANGELES"], found["LAKE ARROWHEAD"])
 	}
 
-	// Candidates the street was seen in come before every candidate it was
-	// not, even a stronger rule's.
+	// The street breaks ties within a rule; it never lifts a weaker rule over
+	// a stronger one.
+	got = zc.CitiesMatchingStreet("CA", "LA", "NORTH SHORE")
 	seenMiss := false
-	for _, c := range zc.CitiesMatchingStreet("CA", "LA", "NORTH SHORE") {
-		if !c.StreetFound {
-			seenMiss = true
-		} else if seenMiss {
-			t.Fatalf("StreetFound %s ranked after a candidate without it", c.City)
+	for i, c := range got {
+		if i > 0 && c.Rule < got[i-1].Rule {
+			t.Fatalf("rule order broken at %s: %v after %v", c.City, c.Rule, got[i-1].Rule)
 		}
+		if i > 0 && c.Rule == got[i-1].Rule && c.StreetFound && !got[i-1].StreetFound {
+			t.Fatalf("StreetFound %s ranked after a same-rule candidate without it", c.City)
+		}
+		seenMiss = seenMiss || !c.StreetFound
 	}
 	if !seenMiss {
 		t.Error("expected NORTH SHORE to miss some LA candidate")
+	}
+
+	// NY: the initialism NEW YORK stays first whatever the street says, and
+	// NORTH BAY is no longer reached through a 6-letter gap.
+	for _, c := range zc.CitiesMatchingStreet("NY", "NY", "E 30 STREET") {
+		if c.City == "NORTH BAY" {
+			t.Errorf("NY reached NORTH BAY via %v", c.Rule)
+		}
+	}
+	if got := zc.CitiesMatchingStreet("NY", "NY", "E 30 STREET"); len(got) == 0 || got[0].City != "NEW YORK" {
+		t.Errorf("NY: got %+v, want NEW YORK first", got)
 	}
 }
 
