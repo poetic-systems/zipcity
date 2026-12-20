@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/poetic-systems/zipcity"
+	"github.com/poetic-systems/zipcity/internal/cityabbrev"
 )
 
 func TestCitiesMatching(t *testing.T) {
@@ -26,6 +27,39 @@ func TestCitiesMatching(t *testing.T) {
 		if !found {
 			t.Errorf("CitiesMatching(%s,%s) missing %s", tc.state, tc.abbr, tc.want)
 		}
+	}
+}
+
+func TestCitiesMatchingKnown(t *testing.T) {
+	zc, err := zipcity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		state, abbr, want string
+		rule              cityabbrev.Rule
+	}{
+		{"NY", "NYC", "NEW YORK", cityabbrev.Known},
+		{"NY", "BK", "BROOKLYN", cityabbrev.Known},
+		{"NY", "NY", "NEW YORK", cityabbrev.Initialism}, // the state code is not in the Known table
+	} {
+		got := zc.CitiesMatching(tc.state, tc.abbr)
+		if len(got) == 0 || got[0].City != tc.want || got[0].Rule != tc.rule {
+			t.Errorf("CitiesMatching(%s,%s) = %v, want first %s via %s", tc.state, tc.abbr, got[:min(len(got), 3)], tc.want, tc.rule)
+		}
+	}
+
+	off, err := zipcity.New(zipcity.WithoutKnownAbbreviations())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range off.CitiesMatching("NY", "NYC") {
+		if c.Rule == cityabbrev.Known || c.City == "NEW YORK" {
+			t.Errorf("WithoutKnownAbbreviations: CitiesMatching(NY,NYC) offered %v", c)
+		}
+	}
+	if got := off.CitiesMatching("NY", "BK"); len(got) == 0 || got[0].City != "BROOKLYN" || got[0].Rule != cityabbrev.Subsequence {
+		t.Errorf("WithoutKnownAbbreviations: CitiesMatching(NY,BK) = %v, want BROOKLYN via subsequence", got[:min(len(got), 3)])
 	}
 }
 

@@ -19,6 +19,11 @@ Zip / Postal Code data is from
 [Geonames](https://download.geonames.org/export/zip/readme.txt) and liscensed
 under a Creative Commons Attribution 4.0 License.
 
+The known city abbreviations (`internal/cityabbrev/known.tsv`) are derived from
+the [GeoNames](https://www.geonames.org/) gazetteer export
+([readme](https://download.geonames.org/export/dump/readme.txt)), also licensed
+under a Creative Commons Attribution 4.0 License.
+
 [US Census Bureau Tiger Line/Shapefiles](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html)
 are available without cost because
 [the U.S. government releases these publications into the public domain](https://www.census.gov/about/policies/open-gov.html).
@@ -152,17 +157,18 @@ some errors.
 
 ## Building the Data
 
-Both of the data-producing steps in this repository are Go programs carrying
+The data-producing steps in this repository are Go programs carrying
 `//go:build ignore`, so they never enter the build graph of the released library
 and are run explicitly:
 
 ```sh
 go run internal/bloomgenerator/bloomgenerator.go
 go run internal/tigerfixture/build/generate.go
+go run internal/cityabbrev/build/generate.go
 ```
 
-Run them from the module root. Neither is needed to build or use the library —
-the compiled filters and the test fixtures are both committed.
+Run them from the module root. None is needed to build or use the library —
+the compiled filters, the test fixtures and the abbreviation table are committed.
 
 ### The bloom filters
 
@@ -189,6 +195,40 @@ the compiled filters and the test fixtures are both committed.
   caller holding a ZIP Code and no city: a starting point, a list of names
   we have seen, not the cities in it. It costs about 1.2 MB next to the
   street filters. See poetic-systems/zipcity#17, #55.
+
+### The known city abbreviations
+
+`internal/cityabbrev/build/generate.go` writes `internal/cityabbrev/known.tsv`,
+the table behind the `known` rule of `CitiesMatching` and
+`CitiesMatchingStreet`. See poetic-systems/zipcity#83 and
+PortobelloAuth/go-projectusat#262.
+
+- **Where it comes from.** The GeoNames gazetteer export for the US
+  (`US.zip`, and `alternatenames/US.zip` for the names), CC BY 4.0. GeoNames
+  tags some alternate names with the pseudo-language `abbr` (`NYC`, `BK`,
+  `Phila`) and flags others as short and colloquial (`KCMO`, `Salt Lake`).
+  Those rows, for populated places, are the seed. The current table was built
+  from files fetched 2026-12-20 (UTC), and its header records that date. The
+  files are cached under `./data/geonames/dump/` (or `-dir`) and only fetched
+  when missing.
+- **What it does.** Each row is a state, an abbreviation and a city zipcity
+  has seen in that state, all spelled as `bloomkeys.City` spells them. A row
+  is kept only if the place resolves to such a city (by its name, ASCII name or
+  short English name, so New York City is `NEW YORK`), the abbreviation is
+  letters and spaces and shorter than the city, and it is neither a state code
+  nor a city of its own in the state. `NY` (New York City) and `LA` (Los
+  Angeles) are in GeoNames and dropped as state codes. A city the table names
+  for the caller's state is offered with rule `known`, ranked ahead of
+  initialism, words, subsequence and fuzzy. Consulting it is best effort and
+  optional: `zipcity.WithoutKnownAbbreviations()` leaves it out.
+- **Limitations.** It is about twenty rows, not an authoritative list, and no
+  such list is freely available. Colloquial coverage is thin: `BKLYN`, `BX`,
+  `SI` and `PHILLY` are not in it (the subsequence rule still reaches
+  `BKLYN`), and `LA` is a state code. A row is only as good as the volunteer
+  edit behind it. Abbreviations can mean different cities in different states
+  (`KCK` and `KCMO`), which state scoping handles; within a state the table
+  says what GeoNames says. Attribution to GeoNames is required wherever the
+  table is redistributed.
 
 ### The test fixtures
 

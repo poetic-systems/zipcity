@@ -8,6 +8,11 @@
 // initialism of NEW YORK" differently from "GLNDALE is within one edit of
 // GLENDALE". This is exploration: the rules and their order are a starting
 // point to argue with, not settled.
+//
+// The Known rule is the one rule that is a table rather than a test: a short
+// list of abbreviations people actually use for a city (NYC, BK, PHILA, SLC),
+// seeded from GeoNames. See known.go for where it comes from and what it does
+// not cover.
 package cityabbrev
 
 import (
@@ -24,13 +29,14 @@ import (
 type Rule int
 
 const (
-	Initialism  Rule = iota // NY -> NEW YORK, LA -> LOS ANGELES
+	Known       Rule = iota // NYC -> NEW YORK, BK -> BROOKLYN: the Known table names it for this state
+	Initialism              // NY -> NEW YORK, LA -> LOS ANGELES
 	Words                   // N HAMPTON -> NORTH HAMPTON, FALLS CH -> FALLS CHURCH: each word is the name's word or a table abbreviation of it
 	Subsequence             // GLNDL -> GLENDALE, BKLYN -> BROOKLYN: first letter kept, rest in order
 	Fuzzy                   // GLNDALE -> GLENDALE, within a Damerau-Levenshtein threshold
 )
 
-var ruleNames = [...]string{"initialism", "words", "subsequence", "fuzzy"}
+var ruleNames = [...]string{"known", "initialism", "words", "subsequence", "fuzzy"}
 
 func (r Rule) String() string { return ruleNames[r] }
 
@@ -53,13 +59,14 @@ const MinFuzzy = 0.8
 // Match ranks names as readings of abbr: by rule, then ZIP count descending
 // (zips may be nil), then score descending, then name. abbr and names are
 // expected normalized (bloomkeys.City). A name equal to abbr is not an
-// abbreviation of itself and is skipped. The Fuzzy rule is the expensive one
+// abbreviation of itself and is skipped. A name in known (the caller's
+// KnownCities, or nil to leave the Known rule out) is reached by Known. The Fuzzy rule is the expensive one
 // (an edit distance per name) and the weakest, so it only runs when the
 // cheaper rules reached nothing. fuzzyOK, if non-nil, is asked before each
 // edit distance and a name it rejects is skipped: a caller with a cheaper
 // test (a bloom filter lookup) puts it there. If the gated pass reaches
 // nothing, fuzzy runs once more without the gate.
-func Match(abbr string, names []string, zips func(name string) int, fuzzyOK func(name string) bool) []Candidate {
+func Match(abbr string, known, names []string, zips func(name string) int, fuzzyOK func(name string) bool) []Candidate {
 	abbr = strings.TrimSpace(abbr)
 	if abbr == "" {
 		return nil
@@ -67,7 +74,9 @@ func Match(abbr string, names []string, zips func(name string) int, fuzzyOK func
 	var out []Candidate
 	for _, name := range names {
 		if name != abbr {
-			if c, ok := reach(abbr, name); ok {
+			if slices.Contains(known, name) {
+				out = append(out, Candidate{City: name, Rule: Known, Score: 1})
+			} else if c, ok := reach(abbr, name); ok {
 				out = append(out, c)
 			}
 		}

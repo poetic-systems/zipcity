@@ -45,6 +45,7 @@ type ZipCity struct {
 	zipsByStateCity      func() map[string][]string
 	citiesByState        func() map[string][]string
 	matchCacheSize       int
+	noKnownAbbreviations bool
 	zipStreetCache       *matchcache.Cache[zipStreetKey, Match]
 	cityStateStreetCache *matchcache.Cache[cityStateStreetKey, Match]
 }
@@ -65,6 +66,18 @@ func WithFilterFS(ffs filterfs.InitFunc) Option {
 func WithMatchCacheSize(n int) Option {
 	return func(zc *ZipCity) {
 		zc.matchCacheSize = n
+	}
+}
+
+// WithoutKnownAbbreviations leaves the Known rule out of CitiesMatching and
+// CitiesMatchingStreet, so an abbreviation is read only by the rules that
+// test it against the city names. The Known table is a small best-effort
+// seed for low-quality input (see internal/cityabbrev/known.go); a caller
+// that would rather not consult it turns it off here. A caller that keeps it
+// can also tell its candidates apart: their Rule prints as "known".
+func WithoutKnownAbbreviations() Option {
+	return func(zc *ZipCity) {
+		zc.noKnownAbbreviations = true
 	}
 }
 
@@ -460,7 +473,9 @@ type CityCandidate = cityabbrev.Candidate
 
 // CitiesMatching ranks the cities seen in a state as readings of an
 // abbreviated city name, for a caller with no ZIP Code to look the city up
-// by: initialism (NY for NEW YORK), subsequence (GLNDL for GLENDALE: the
+// by: a known abbreviation (NYC for NEW YORK, from a small GeoNames-seeded
+// table scoped to the state; see WithoutKnownAbbreviations), initialism (NY
+// for NEW YORK), subsequence (GLNDL for GLENDALE: the
 // first letter, then the rest in order), then a fuzzy match. Strongest rule
 // first. Like ZipsKnownFor it is a starting
 // point, not an answer: an empty result is not evidence against the
@@ -470,9 +485,13 @@ func (zc *ZipCity) CitiesMatching(state, abbr string) []CityCandidate {
 }
 
 func (zc *ZipCity) citiesMatching(state, abbr string, fuzzyOK func(city string) bool) []CityCandidate {
-	state = bloomkeys.Normalize(state)
+	state, abbr = bloomkeys.Normalize(state), bloomkeys.City(abbr)
+	var known []string
+	if !zc.noKnownAbbreviations {
+		known = cityabbrev.KnownCities(state, abbr)
+	}
 	zips := zc.zipsByStateCity()
-	return cityabbrev.Match(bloomkeys.City(abbr), zc.citiesByState()[state],
+	return cityabbrev.Match(abbr, known, zc.citiesByState()[state],
 		func(city string) int { return len(zips[state+":"+city]) }, fuzzyOK)
 }
 
