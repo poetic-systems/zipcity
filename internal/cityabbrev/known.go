@@ -24,7 +24,7 @@ import (
 //
 // Limitations: it is a seed of about twenty rows, not an authoritative list,
 // and there is none to be had (the USPS City State Product is not usable).
-// Colloquial coverage is thin: BKLYN, BX, SI and PHILLY are not in it, and LA
+// Colloquial coverage is thin: SI is not in it (BKLYN, BX and PHILLY are curated by hand in build/generate.go), and LA
 // is dropped as a state code; the other rules still reach some of these. A
 // row is only as good as the volunteer edit behind it. An abbreviation can
 // mean different cities in different states (KCK in KS, KCMO in MO), which
