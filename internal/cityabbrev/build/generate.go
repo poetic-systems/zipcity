@@ -118,6 +118,11 @@ func run(dir string) error {
 		}
 		lines = append(lines, p.state+"\t"+abbr+"\t"+city)
 	}
+	for _, c := range curated {
+		if cities[c.state][c.city] && !cities[c.state][c.abbr] {
+			lines = append(lines, c.state+"\t"+c.abbr+"\t"+c.city)
+		}
+	}
 	slices.Sort(lines)
 	lines = slices.Compact(lines)
 
@@ -127,6 +132,17 @@ func run(dir string) error {
 		"# state\tabbreviation\tcity\n" + strings.Join(lines, "\n") + "\n"
 	fmt.Printf("%d rows\n", len(lines))
 	return os.WriteFile(dest, []byte(out), 0o644)
+}
+
+// curated is colloquial abbreviations GeoNames does not flag as both short and
+// colloquial, which the generator cannot take without the debris that
+// including every colloquial row brings. They are added by hand, one at a
+// time, and held to the same test as the rest: the city must be one zipcity
+// has seen in the state, and the abbreviation must not be a city of its own.
+var curated = []struct{ state, abbr, city string }{
+	{"NY", "BKLYN", "BROOKLYN"},
+	{"NY", "BX", "BRONX"},
+	{"PA", "PHILLY", "PHILADELPHIA"},
 }
 
 // known reports whether a is a row the Known rule is seeded from: an "abbr"

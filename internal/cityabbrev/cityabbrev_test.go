@@ -77,6 +77,9 @@ func TestKnownCities(t *testing.T) {
 		{"NY", "NYC", "NEW YORK"},
 		{"NY", "BK", "BROOKLYN"},
 		{"PA", "PHILA", "PHILADELPHIA"},
+		{"NY", "BKLYN", "BROOKLYN"}, // curated, see build/generate.go
+		{"NY", "BX", "BRONX"},
+		{"PA", "PHILLY", "PHILADELPHIA"},
 		{"NJ", "BK", ""}, // scoped to the state
 		{"NY", "NY", ""}, // GeoNames has it; dropped as a state code
 		{"CA", "LA", ""}, // likewise
