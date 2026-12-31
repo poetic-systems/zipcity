@@ -420,32 +420,68 @@ func (zc *ZipCity) CitiesKnownFor(zip string) iter.Seq2[string, string] {
 	}
 }
 
-// CitiesRecommendedFor yields the state and city names the Postal Service's
-// ZIP Locale Detail table gives for a ZIP Code: the delivery units that carry
-// its mail, states ascending and names ascending within a state.
+// CitiesRecommendedFor yields the state and city names to write on a last
+// line for a ZIP Code — the preferred city, states ascending and names
+// ascending within a state.
 //
-// These are a subset of what CitiesKnownFor yields, marked out because they
-// are not the same kind of claim. A GeoNames postal city or a TIGER place is a
-// name somebody associated with the code; this is the name the Postal Service
-// itself puts on it, which is the one most likely to appear on an envelope.
-// It is still not a guarantee — a code is often delivered from an office in
-// the next town, so the recommended name is not always the name the addressee
-// writes — but a caller choosing between several names should know which one
-// came from here. Most codes yield one name, a few yield several where more
-// than one office delivers into them, and one yields none where only stations
-// and branches do. See poetic-systems/zipcity#48.
+// It is a subset of what CitiesKnownFor yields, marked out because it is a
+// different kind of claim from "a source associated this name with the
+// code": it picks one. Precedence is the Postal Service's delivery unit
+// where a post office row names one, else the GeoNames city, else the one
+// TIGER place the code has. A code with several TIGER places and no USPS or
+// GeoNames name yields none, rather than a guess among places. The USPS
+// name is still not a guarantee — a code is often delivered from an office
+// in the next town, so the recommended name is not always the name the
+// addressee writes — but a caller choosing between several names should
+// know which one is preferred. Most codes yield one name, a few yield
+// several where more than one office delivers into them. See
+// poetic-systems/zipcity#48.
 func (zc *ZipCity) CitiesRecommendedFor(zip string) iter.Seq2[string, string] {
 	return func(yield func(string, string) bool) {
 		zip = bloomkeys.Normalize(zip)
 		table := zc.filters.ZipCityNames()
+		for _, source := range []zipcities.Source{zipcities.USPS, zipcities.Geonames} {
+			for _, state := range slices.Sorted(maps.Keys(table[zip])) {
+				for _, city := range table.NamesFrom(zip, state, source) {
+					if !yield(state, city) {
+						return
+					}
+				}
+			}
+			if hasSource(table, zip, source) {
+				return
+			}
+		}
+		// Only a sole TIGER place is a recommendation; several distinct
+		// places means the code straddles them, and either could be the
+		// one the addressee writes. The same city under two states is
+		// one place, and both states are kept.
+		cities := map[string]bool{}
 		for _, state := range slices.Sorted(maps.Keys(table[zip])) {
-			for _, city := range table.NamesFrom(zip, state, zipcities.USPS) {
+			for _, city := range table.NamesFrom(zip, state, zipcities.Tiger) {
+				cities[city] = true
+			}
+		}
+		if len(cities) != 1 {
+			return
+		}
+		for _, state := range slices.Sorted(maps.Keys(table[zip])) {
+			for _, city := range table.NamesFrom(zip, state, zipcities.Tiger) {
 				if !yield(state, city) {
 					return
 				}
 			}
 		}
 	}
+}
+
+func hasSource(table zipcities.Table, zip string, source zipcities.Source) bool {
+	for state := range maps.Keys(table[zip]) {
+		if len(table.NamesFrom(zip, state, source)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ZipsKnownFor yields the ZIP Codes a city name has been seen for in a

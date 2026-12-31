@@ -387,6 +387,40 @@ func TestCitiesKnownFor(t *testing.T) {
 	}
 }
 
+// CitiesRecommendedFor prefers the USPS delivery unit, and these cases are
+// answered from the usps source alone, so they hold whether the committed
+// file was generated before or after the seen source was split.
+func TestCitiesRecommendedFor(t *testing.T) {
+	testcases := []struct {
+		Zip  string
+		Want []StateAndCity
+	}{
+		{"10451", []StateAndCity{{"NY", "BRONX"}}},
+		{"09001", []StateAndCity{{"AE", "APO"}}},
+		{"59732", []StateAndCity{{"MT", "DILLON"}}},
+		// One TIGER place and no USPS or GeoNames name: the sole place.
+		{"00565", []StateAndCity{{"PR", "GUAYANILLA"}}},
+		// Several TIGER places and no USPS or GeoNames name: no guess.
+		{"00613", nil},
+		{"00000", nil},
+	}
+
+	zc, err := zipcity.New(zipcity.WithFilterFS(filesFilterFS))
+	if err != nil {
+		t.Fatalf("Error creating ZipCity instance: %s", err)
+	}
+
+	for _, tc := range testcases {
+		var got []StateAndCity
+		for state, city := range zc.CitiesRecommendedFor(tc.Zip) {
+			got = append(got, StateAndCity{state, city})
+		}
+		if !slices.Equal(got, tc.Want) {
+			t.Errorf("CitiesRecommendedFor(%q) = %v, want %v", tc.Zip, got, tc.Want)
+		}
+	}
+}
+
 // CheckZipAndCity is now an exact slices.Contains over the same table
 // CitiesKnownFor reads, so a name that is not in the table for a ZIP Code
 // is false, not merely unlikely: there is no false positive rate left to

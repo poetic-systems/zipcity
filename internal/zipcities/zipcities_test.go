@@ -10,22 +10,22 @@ import (
 
 func TestAdd(t *testing.T) {
 	table := make(Table)
-	table.Add("20170", "VA", "Herndon", Seen)
-	table.Add("20170", "va", "HERNDON", Seen)
-	table.Add("20170", "VA", "reston", Seen)
-	table.Add("00926", "PR", "SAN JUAN", Seen)
-	table.Add("00917", "PR", "CAÑO MARTIN PEÑA", Seen)
-	table.Add("00917", "PR", "Cano Martin Pena", Seen)
-	table.Add("05478", "VT", "St. Albans", Seen)
-	table.Add("05478", "VT", "SAINT ALBANS", Seen)
+	table.Add("20170", "VA", "Herndon", Geonames)
+	table.Add("20170", "va", "HERNDON", Geonames)
+	table.Add("20170", "VA", "reston", Geonames)
+	table.Add("00926", "PR", "SAN JUAN", Geonames)
+	table.Add("00917", "PR", "CAÑO MARTIN PEÑA", Geonames)
+	table.Add("00917", "PR", "Cano Martin Pena", Geonames)
+	table.Add("05478", "VT", "St. Albans", Geonames)
+	table.Add("05478", "VT", "SAINT ALBANS", Geonames)
 
 	// Case, diacritics and Pub 28 spelling are the filter's, and a name
 	// recorded twice by one source is one name.
 	want := Table{
-		"20170": {"VA": {{"HERNDON", Seen}, {"RESTON", Seen}}},
-		"00926": {"PR": {{"SAN JUAN", Seen}}},
-		"00917": {"PR": {{"CANO MARTIN PENA", Seen}}},
-		"05478": {"VT": {{"SAINT ALBANS", Seen}}},
+		"20170": {"VA": {{"HERNDON", Geonames}, {"RESTON", Geonames}}},
+		"00926": {"PR": {{"SAN JUAN", Geonames}}},
+		"00917": {"PR": {{"CANO MARTIN PENA", Geonames}}},
+		"05478": {"VT": {{"SAINT ALBANS", Geonames}}},
 	}
 	if !reflect.DeepEqual(table, want) {
 		t.Errorf("Add() built %v, want %v", table, want)
@@ -37,14 +37,14 @@ func TestAdd(t *testing.T) {
 // asking only what the names are.
 func TestAddKeepsSourcesApart(t *testing.T) {
 	table := make(Table)
-	table.Add("59732", "MT", "Glen", Seen)
+	table.Add("59732", "MT", "Glen", Geonames)
 	table.Add("59732", "MT", "Dillon", USPS)
-	table.Add("20170", "VA", "Herndon", Seen)
+	table.Add("20170", "VA", "Herndon", Geonames)
 	table.Add("20170", "VA", "Herndon", USPS)
 
 	want := Table{
-		"59732": {"MT": {{"GLEN", Seen}, {"DILLON", USPS}}},
-		"20170": {"VA": {{"HERNDON", Seen}, {"HERNDON", USPS}}},
+		"59732": {"MT": {{"GLEN", Geonames}, {"DILLON", USPS}}},
+		"20170": {"VA": {{"HERNDON", Geonames}, {"HERNDON", USPS}}},
 	}
 	if !reflect.DeepEqual(table, want) {
 		t.Errorf("Add() built %v, want %v", table, want)
@@ -59,8 +59,8 @@ func TestAddKeepsSourcesApart(t *testing.T) {
 	if got := table.NamesFrom("59732", "MT", USPS); !slices.Equal(got, []string{"DILLON"}) {
 		t.Errorf(`NamesFrom("59732", "MT", USPS) = %v, want [DILLON]`, got)
 	}
-	if got := table.NamesFrom("59732", "MT", Seen); !slices.Equal(got, []string{"GLEN"}) {
-		t.Errorf(`NamesFrom("59732", "MT", Seen) = %v, want [GLEN]`, got)
+	if got := table.NamesFrom("59732", "MT", Geonames); !slices.Equal(got, []string{"GLEN"}) {
+		t.Errorf(`NamesFrom("59732", "MT", Geonames) = %v, want [GLEN]`, got)
 	}
 }
 
@@ -68,14 +68,14 @@ func TestAddKeepsSourcesApart(t *testing.T) {
 // state, keeps each name under the state its source gave it.
 func TestAddKeepsStatesApart(t *testing.T) {
 	table := make(Table)
-	table.Add("42223", "KY", "FORT CAMPBELL", Seen)
-	table.Add("42223", "TN", "FORT CAMPBELL", Seen)
-	table.Add("96860", "HI", "JBPHH", Seen)
-	table.Add("96860", "", "FPO AA", Seen)
+	table.Add("42223", "KY", "FORT CAMPBELL", Geonames)
+	table.Add("42223", "TN", "FORT CAMPBELL", Geonames)
+	table.Add("96860", "HI", "JBPHH", Geonames)
+	table.Add("96860", "", "FPO AA", Geonames)
 
 	want := Table{
-		"42223": {"KY": {{"FORT CAMPBELL", Seen}}, "TN": {{"FORT CAMPBELL", Seen}}},
-		"96860": {"HI": {{"JBPHH", Seen}}, "": {{"FPO AA", Seen}}},
+		"42223": {"KY": {{"FORT CAMPBELL", Geonames}}, "TN": {{"FORT CAMPBELL", Geonames}}},
+		"96860": {"HI": {{"JBPHH", Geonames}}, "": {{"FPO AA", Geonames}}},
 	}
 	if !reflect.DeepEqual(table, want) {
 		t.Errorf("Add() built %v, want %v", table, want)
@@ -86,8 +86,8 @@ func TestAddKeepsStatesApart(t *testing.T) {
 // otherwise become a city we claim to have seen.
 func TestAddIgnoresEmpty(t *testing.T) {
 	table := make(Table)
-	table.Add("20170", "VA", "", Seen)
-	table.Add("", "VA", "HERNDON", Seen)
+	table.Add("20170", "VA", "", Geonames)
+	table.Add("", "VA", "HERNDON", Geonames)
 	if len(table) != 0 {
 		t.Errorf("Add() recorded %v, want nothing", table)
 	}
@@ -95,9 +95,9 @@ func TestAddIgnoresEmpty(t *testing.T) {
 
 func TestEncode(t *testing.T) {
 	table := Table{
-		"20170": {"VA": {{"RESTON", Seen}, {"HERNDON", Seen}, {"HERNDON", USPS}}},
-		"00926": {"PR": {{"SAN JUAN", Seen}}},
-		"42223": {"TN": {{"CLARKSVILLE", USPS}}, "KY": {{"FORT CAMPBELL", Seen}}},
+		"20170": {"VA": {{"RESTON", Tiger}, {"HERNDON", Geonames}, {"HERNDON", USPS}}},
+		"00926": {"PR": {{"SAN JUAN", Geonames}}},
+		"42223": {"TN": {{"CLARKSVILLE", USPS}}, "KY": {{"FORT CAMPBELL", Geonames}}},
 	}
 
 	var buf bytes.Buffer
@@ -106,10 +106,11 @@ func TestEncode(t *testing.T) {
 	}
 
 	want := strings.Join([]string{
-		"00926\tPR\tseen\tSAN JUAN",
-		"20170\tVA\tseen\tHERNDON\tRESTON",
+		"00926\tPR\tgeonames\tSAN JUAN",
+		"20170\tVA\tgeonames\tHERNDON",
+		"20170\tVA\ttiger\tRESTON",
 		"20170\tVA\tusps\tHERNDON",
-		"42223\tKY\tseen\tFORT CAMPBELL",
+		"42223\tKY\tgeonames\tFORT CAMPBELL",
 		"42223\tTN\tusps\tCLARKSVILLE",
 		"",
 	}, "\n")
@@ -124,8 +125,8 @@ func TestEncodeIsStable(t *testing.T) {
 	table := make(Table)
 	for _, zip := range []string{"20170", "00926", "99827", "01001"} {
 		for _, state := range []string{"VA", "PR", "AK"} {
-			table.Add(zip, state, "FIRST", Seen)
-			table.Add(zip, state, "SECOND", Seen)
+			table.Add(zip, state, "FIRST", Geonames)
+			table.Add(zip, state, "SECOND", Tiger)
 			table.Add(zip, state, "THIRD", USPS)
 		}
 	}
@@ -147,10 +148,10 @@ func TestEncodeIsStable(t *testing.T) {
 
 func TestDecode(t *testing.T) {
 	table := Table{
-		"20170": {"VA": {{"HERNDON", Seen}, {"RESTON", Seen}, {"HERNDON", USPS}}},
-		"00926": {"PR": {{"SAN JUAN", Seen}}},
-		"42223": {"KY": {{"FORT CAMPBELL", Seen}}, "TN": {{"FORT CAMPBELL", Seen}}},
-		"96860": {"HI": {{"JBPHH", Seen}}, "": {{"FPO AA", Seen}}},
+		"20170": {"VA": {{"HERNDON", Geonames}, {"RESTON", Geonames}, {"HERNDON", USPS}}},
+		"00926": {"PR": {{"SAN JUAN", Geonames}}},
+		"42223": {"KY": {{"FORT CAMPBELL", Geonames}}, "TN": {{"FORT CAMPBELL", Geonames}}},
+		"96860": {"HI": {{"JBPHH", Geonames}}, "": {{"FPO AA", Geonames}}},
 	}
 
 	var buf bytes.Buffer
@@ -163,6 +164,19 @@ func TestDecode(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, table) {
 		t.Errorf("Decode(Encode(%v)) = %v", table, got)
+	}
+}
+
+// Data generated before the sources were split wrote GeoNames and TIGER
+// names together as "seen". Decode reads it as tiger so the committed file
+// stays readable until regeneration; nothing is lost to CitiesKnownFor.
+func TestDecodeReadsLegacySeenAsTiger(t *testing.T) {
+	got, err := Decode(strings.NewReader("20170\tVA\tseen\tHERNDON\n"))
+	if err != nil {
+		t.Fatalf("Decode() = %v", err)
+	}
+	if !reflect.DeepEqual(got, Table{"20170": {"VA": {{"HERNDON", Tiger}}}}) {
+		t.Errorf("Decode() built %v, want HERNDON under tiger", got)
 	}
 }
 

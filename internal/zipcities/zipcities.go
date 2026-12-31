@@ -7,15 +7,15 @@
 // CheckZipAndCity itself reads for an exact answer, kept in a form that can
 // also be read out directly.
 //
-// What it holds is names we have seen for a ZIP Code — GeoNames postal cities,
-// the TIGER place names taken off the face beside a side, and the Postal
-// Service's own delivery unit for the code — not the cities in it, each under
-// the state the source placed it in. So the question the table answers is
-// "has a source ever written this name on this ZIP Code", not "is this a
-// valid last line": the list is neither complete nor preferred-first, and a
-// name's absence from it is not evidence against that name. What it can say
-// is which source offered a name, which is what Source is for. See
-// poetic-systems/zipcity#17 and poetic-systems/zipcity#48.
+// What it holds is names we have seen for a ZIP Code — the GeoNames export's
+// city for the code, the TIGER place names taken off the face beside a side,
+// and the Postal Service's own delivery unit for the code — not the cities
+// in it, each under the state the source placed it in. So the question the
+// table answers is "has a source ever written this name on this ZIP Code",
+// not "is this a valid last line": the list is neither complete nor
+// preferred-first, and a name's absence from it is not evidence against that
+// name. What it can say is which source offered a name, which is what Source
+// is for. See poetic-systems/zipcity#17 and poetic-systems/zipcity#48.
 package zipcities
 
 import (
@@ -32,24 +32,31 @@ import (
 // Source is where a name came from, recorded per name because the sources are
 // not equally good and a caller has to be able to tell them apart.
 //
-// Seen is a name some source associated with the ZIP Code — a GeoNames postal
-// city or a TIGER place beside one of its streets. USPS is the delivery unit
-// the Postal Service's ZIP Locale Detail table names for the code, which is
-// the name most likely to be on an envelope and still wrong about one time in
-// seven, because the unit that delivers a code is often in the next town over.
+// Geonames is the city the GeoNames postal code export gives the ZIP Code.
+// It is indirectly from the USPS — GeoNames republishes postal cities under
+// a compatible license — and it is one name for nearly every ZIP Code, which
+// is what makes it a preferred-city fallback where the Postal Service's own
+// table names only a station or branch. Tiger is a Census Bureau TIGER place
+// name taken off the face beside one of the ZIP Code's streets: a geographic
+// place, not a delivery city, and a ZIP Code may have several. USPS is the
+// delivery unit the Postal Service's ZIP Locale Detail table names for the
+// code, which is the name most likely to be on an envelope and still wrong
+// about one time in seven, because the unit that delivers a code is often in
+// the next town over.
 type Source string
 
 const (
-	Seen Source = "seen"
-	USPS Source = "usps"
+	Geonames Source = "geonames"
+	Tiger    Source = "tiger"
+	USPS     Source = "usps"
 )
 
 // sources are the sources a line may name, in the order Encode writes them.
-var sources = []Source{Seen, USPS}
+var sources = []Source{Geonames, Tiger, USPS}
 
-// Name is one city name and the source that offered it. A name both sources
-// offer is recorded once per source, because "GeoNames and the Postal Service
-// agree" is a different fact from either one alone.
+// Name is one city name and the source that offered it. A name two sources
+// offer is recorded once per source, because "GeoNames and the Postal
+// Service agree" is a different fact from either one alone.
 type Name struct {
 	City   string
 	Source Source
@@ -157,6 +164,14 @@ func Decode(r io.Reader) (Table, error) {
 			return nil, fmt.Errorf("line %d: %q is not a ZIP Code, a state, a source and at least one city name", line, scanner.Text())
 		}
 		source := Source(fields[2])
+		if source == "seen" {
+			// Data generated before the sources were split wrote GeoNames
+			// and TIGER names together as "seen". Generation no longer
+			// writes it; reading it as tiger keeps the committed file
+			// readable until it is regenerated, and no name is lost to
+			// CitiesKnownFor either way.
+			source = Tiger
+		}
 		if !slices.Contains(sources, source) {
 			return nil, fmt.Errorf("line %d: %q is not a source this package knows", line, fields[2])
 		}

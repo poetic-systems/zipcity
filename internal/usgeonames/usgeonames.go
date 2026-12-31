@@ -356,12 +356,14 @@ func ReadUSPostalPlaces(archivepath string, placeFn PostalPlaceFunc) error {
 }
 
 // PlacesByPostalCode reads the archives into a lookup from ZIP Code to every
-// place the Postal Service accepts for it.
+// place the export names for it.
 //
-// A ZIP Code with one city yields a single entry; one serving several
-// communities yields all of them. Callers wanting "the" city for a ZIP Code
-// will not find it here, because the export does not say which is preferred
-// and we would be inventing the answer.
+// In practice the export carries one name for nearly every ZIP Code, which
+// is what makes it usable as the preferred-city fallback where the Postal
+// Service's own table names only a station or branch. Callers wanting "the"
+// city for a ZIP Code still get every entry the export holds, because the
+// export itself does not mark one as preferred — the caller, not this
+// package, has to decide what a single entry means.
 func PlacesByPostalCode(archivepaths []string) (map[string][]*PostalPlace, error) {
 	places := map[string][]*PostalPlace{}
 

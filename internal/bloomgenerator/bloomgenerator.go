@@ -55,9 +55,25 @@ type ZipStreetTuple struct {
 }
 
 type ZipCityTuple struct {
-	Zip   string
-	City  string
-	State string
+	Zip    string
+	City   string
+	State  string
+	Source zipcities.Source
+}
+
+// countPairs counts distinct ZIP, state, city pairs in zipCityData, from
+// one source only when source is named, or from every source when it is
+// empty. The same city from GeoNames and from TIGER is one pair, two
+// sources, and the counts are about pairs.
+func countPairs(data map[string]ZipCityTuple, source zipcities.Source) int {
+	pairs := map[string]bool{}
+	for _, pair := range data {
+		if source != "" && pair.Source != source {
+			continue
+		}
+		pairs[pair.Zip+"\x00"+pair.State+"\x00"+pair.City] = true
+	}
+	return len(pairs)
 }
 
 type CityStreetTuple struct {
@@ -169,20 +185,22 @@ func main() {
 	// than the other way round.
 	for zip, places := range placesByZip {
 		for _, place := range places {
-			key := bloomkeys.KeyZipCity(zip, place.PlaceName)
+			key := bloomkeys.KeyZipCity(zip, place.PlaceName) + "\x00" + string(zipcities.Geonames)
 			_, found := zipCityData[key]
 			if !found {
 				zipCityData[key] = ZipCityTuple{
-					Zip:   zip,
-					City:  place.PlaceName,
-					State: place.StateUSPS,
+					Zip:    zip,
+					City:   place.PlaceName,
+					State:  place.StateUSPS,
+					Source: zipcities.Geonames,
 				}
 			}
 		}
 	}
-	numGeonamesZip2City := uint(len(zipCityData))
-
-	numZip2City := numGeonamesZip2City
+	// Counts are over distinct ZIP, state, city pairs, not tuples: the
+	// same city from GeoNames and from TIGER is one pair, two sources.
+	numGeonamesZip2City := uint(countPairs(zipCityData, zipcities.Geonames))
+	numZip2City := uint(countPairs(zipCityData, ""))
 	numZip2Sreet := uint(0)
 	numCity2Street := uint(0)
 	numStreetOnly := uint(0)
@@ -281,15 +299,15 @@ func main() {
 			// name rather than one.
 			for _, zip := range zips {
 				if len(cty) > 0 && len(zip) > 4 {
-					key := bloomkeys.KeyZipCity(zip, cty)
+					key := bloomkeys.KeyZipCity(zip, cty) + "\x00" + string(zipcities.Tiger)
 					_, found := zipCityData[key]
 					if !found {
 						zipCityData[key] = ZipCityTuple{
-							Zip:   zip,
-							City:  cty,
-							State: stateInfo.USPS,
+							Zip:    zip,
+							City:   cty,
+							State:  stateInfo.USPS,
+							Source: zipcities.Tiger,
 						}
-						numZip2City += 1
 					}
 				}
 				if len(zip) > 4 && len(street) > 0 {
@@ -339,6 +357,7 @@ func main() {
 			}
 		}
 	}
+	numZip2City = uint(countPairs(zipCityData, ""))
 	log.Printf("Counts - zip-city: %d (%d from GeoNames) zip-street: %d city-street: %d street-only: %d additive-postal-city zips: %d",
 		numZip2City, numGeonamesZip2City, numZip2Sreet, numCity2Street, numStreetOnly, len(additivezips))
 
@@ -432,7 +451,7 @@ func main() {
 	// state for TIGER's. See poetic-systems/zipcity#17.
 	names := make(zipcities.Table, len(zipCityData))
 	for _, pair := range zipCityData {
-		names.Add(pair.Zip, pair.State, pair.City, zipcities.Seen)
+		names.Add(pair.Zip, pair.State, pair.City, pair.Source)
 	}
 
 	// The Postal Service's delivery unit for each ZIP Code, under its own
