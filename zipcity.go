@@ -426,29 +426,42 @@ func (zc *ZipCity) CitiesKnownFor(zip string) iter.Seq2[string, string] {
 //
 // It is a subset of what CitiesKnownFor yields, marked out because it is a
 // different kind of claim from "a source associated this name with the
-// code": it picks one. Precedence is the Postal Service's delivery unit
-// where a post office row names one, else the GeoNames city, else the one
-// TIGER place the code has. A code with several TIGER places and no USPS or
-// GeoNames name yields none, rather than a guess among places. The USPS
-// name is still not a guarantee — a code is often delivered from an office
-// in the next town, so the recommended name is not always the name the
-// addressee writes — but a caller choosing between several names should
-// know which one is preferred. Most codes yield one name, a few yield
-// several where more than one office delivers into them. See
+// code": it picks one. Precedence is the GeoNames city, else the Postal
+// Service's delivery unit, else the one TIGER place the code has. GeoNames
+// leads because it names nearly every ZIP Code and tracks the Postal
+// Service's preferred city; a post office row's LOCALE NAME is the office's
+// town, which is often the next town over. A code with several TIGER places
+// and no GeoNames or USPS name yields none, rather than a guess among
+// places. The preferred name is still not a guarantee — a code is often
+// delivered from an office in the next town, so it is not always the name
+// the addressee writes — but a caller choosing between several names
+// should know which one is preferred. Most codes yield one name, a few
+// yield several where more than one office delivers into them. See
 // poetic-systems/zipcity#48.
 func (zc *ZipCity) CitiesRecommendedFor(zip string) iter.Seq2[string, string] {
 	return func(yield func(string, string) bool) {
 		zip = bloomkeys.Normalize(zip)
 		table := zc.filters.ZipCityNames()
-		for _, source := range []zipcities.Source{zipcities.USPS, zipcities.Geonames} {
-			for _, state := range slices.Sorted(maps.Keys(table[zip])) {
+		// One pass over the states this ZIP Code reaches, collecting
+		// each source's names in state-then-city order. The table is
+		// decoded once for the life of the ZipCity, and one ZIP Code
+		// reaches few states and names, so there is nothing here worth
+		// memoizing.
+		bySource := map[zipcities.Source][][2]string{}
+		for _, state := range slices.Sorted(maps.Keys(table[zip])) {
+			for _, source := range []zipcities.Source{zipcities.Geonames, zipcities.USPS, zipcities.Tiger} {
 				for _, city := range table.NamesFrom(zip, state, source) {
-					if !yield(state, city) {
-						return
-					}
+					bySource[source] = append(bySource[source], [2]string{state, city})
 				}
 			}
-			if hasSource(table, zip, source) {
+		}
+		for _, source := range []zipcities.Source{zipcities.Geonames, zipcities.USPS} {
+			for _, stateCity := range bySource[source] {
+				if !yield(stateCity[0], stateCity[1]) {
+					return
+				}
+			}
+			if len(bySource[source]) > 0 {
 				return
 			}
 		}
@@ -457,31 +470,18 @@ func (zc *ZipCity) CitiesRecommendedFor(zip string) iter.Seq2[string, string] {
 		// one the addressee writes. The same city under two states is
 		// one place, and both states are kept.
 		cities := map[string]bool{}
-		for _, state := range slices.Sorted(maps.Keys(table[zip])) {
-			for _, city := range table.NamesFrom(zip, state, zipcities.Tiger) {
-				cities[city] = true
-			}
+		for _, stateCity := range bySource[zipcities.Tiger] {
+			cities[stateCity[1]] = true
 		}
 		if len(cities) != 1 {
 			return
 		}
-		for _, state := range slices.Sorted(maps.Keys(table[zip])) {
-			for _, city := range table.NamesFrom(zip, state, zipcities.Tiger) {
-				if !yield(state, city) {
-					return
-				}
+		for _, stateCity := range bySource[zipcities.Tiger] {
+			if !yield(stateCity[0], stateCity[1]) {
+				return
 			}
 		}
 	}
-}
-
-func hasSource(table zipcities.Table, zip string, source zipcities.Source) bool {
-	for state := range maps.Keys(table[zip]) {
-		if len(table.NamesFrom(zip, state, source)) > 0 {
-			return true
-		}
-	}
-	return false
 }
 
 // ZipsKnownFor yields the ZIP Codes a city name has been seen for in a

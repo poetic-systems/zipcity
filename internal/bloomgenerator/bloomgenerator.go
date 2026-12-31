@@ -61,11 +61,18 @@ type ZipCityTuple struct {
 	Source zipcities.Source
 }
 
+// zipCityKey deduplicates zipCityData: the same ZIP and city from two
+// sources is two tuples, and the first add for a key wins.
+type zipCityKey struct {
+	key    string
+	source zipcities.Source
+}
+
 // countPairs counts distinct ZIP, state, city pairs in zipCityData, from
 // one source only when source is named, or from every source when it is
 // empty. The same city from GeoNames and from TIGER is one pair, two
 // sources, and the counts are about pairs.
-func countPairs(data map[string]ZipCityTuple, source zipcities.Source) int {
+func countPairs(data map[zipCityKey]ZipCityTuple, source zipcities.Source) int {
 	pairs := map[string]bool{}
 	for _, pair := range data {
 		if source != "" && pair.Source != source {
@@ -119,7 +126,10 @@ func main() {
 	// Data Ingestion Loop
 	// loop through the parsed US Census Bureau TIGER files here
 	zipStreetData := map[string]map[string]ZipStreetTuple{}
-	zipCityData := map[string]ZipCityTuple{}
+	// Keyed by ZIP, city and source: the key only deduplicates, so the
+	// same city from GeoNames and from TIGER is two tuples, and the
+	// first add for a key wins, as before.
+	zipCityData := map[zipCityKey]ZipCityTuple{}
 	cityStreetData := map[string]map[string]CityStreetTuple{}
 	conflictedAbreviationData := map[string]bool{}
 
@@ -185,7 +195,7 @@ func main() {
 	// than the other way round.
 	for zip, places := range placesByZip {
 		for _, place := range places {
-			key := bloomkeys.KeyZipCity(zip, place.PlaceName) + "\x00" + string(zipcities.Geonames)
+			key := zipCityKey{key: bloomkeys.KeyZipCity(zip, place.PlaceName), source: zipcities.Geonames}
 			_, found := zipCityData[key]
 			if !found {
 				zipCityData[key] = ZipCityTuple{
@@ -299,7 +309,7 @@ func main() {
 			// name rather than one.
 			for _, zip := range zips {
 				if len(cty) > 0 && len(zip) > 4 {
-					key := bloomkeys.KeyZipCity(zip, cty) + "\x00" + string(zipcities.Tiger)
+					key := zipCityKey{key: bloomkeys.KeyZipCity(zip, cty), source: zipcities.Tiger}
 					_, found := zipCityData[key]
 					if !found {
 						zipCityData[key] = ZipCityTuple{

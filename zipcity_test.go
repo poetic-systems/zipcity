@@ -397,7 +397,9 @@ func TestCitiesRecommendedFor(t *testing.T) {
 	}{
 		{"10451", []StateAndCity{{"NY", "BRONX"}}},
 		{"09001", []StateAndCity{{"AE", "APO"}}},
-		{"59732", []StateAndCity{{"MT", "DILLON"}}},
+		// GeoNames leads: DILLON is the delivering office's town,
+		// GLEN is the preferred city.
+		{"59732", []StateAndCity{{"MT", "GLEN"}}},
 		// One TIGER place and no USPS or GeoNames name: the sole place.
 		{"00565", []StateAndCity{{"PR", "GUAYANILLA"}}},
 		// Several TIGER places and no USPS or GeoNames name: no guess.
