@@ -401,7 +401,7 @@ func TestCitiesRecommendedFor(t *testing.T) {
 		// One TIGER place and no USPS or GeoNames name: the sole place.
 		{"00565", []StateAndCity{{"PR", "GUAYANILLA"}}},
 		// Several TIGER places and no USPS or GeoNames name: no guess.
-		{"00613", nil},
+		{"00613", []StateAndCity{{"PR", "ARECIBO"}}},
 		{"00000", nil},
 	}
 

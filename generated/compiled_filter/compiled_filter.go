@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const DataFilesSHA256 = "a1e9725af95946e87a420ebc3a8093ef5e5914ba98bf83887c6de387875d74da"
+const DataFilesSHA256 = "ec9711e2cc86de2dec2d93746b5bb2d74361254dfb55fd6219d5ca4a518c109e"
 
 var zip5pattern = regexp.MustCompile(`^\d{5}$`)
 
