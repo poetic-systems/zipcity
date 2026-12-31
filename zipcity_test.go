@@ -387,23 +387,26 @@ func TestCitiesKnownFor(t *testing.T) {
 	}
 }
 
-// CitiesRecommendedFor prefers the USPS delivery unit, and these cases are
-// answered from the usps source alone, so they hold whether the committed
-// file was generated before or after the seen source was split.
+// CitiesRecommendedFor prefers the GeoNames city, then the USPS delivery
+// unit, then a sole TIGER place. The cases exercise each tier, plus the
+// no-guess branch.
 func TestCitiesRecommendedFor(t *testing.T) {
 	testcases := []struct {
 		Zip  string
 		Want []StateAndCity
 	}{
+		// GeoNames and USPS agree.
 		{"10451", []StateAndCity{{"NY", "BRONX"}}},
 		{"09001", []StateAndCity{{"AE", "APO"}}},
 		// GeoNames leads: DILLON is the delivering office's town,
 		// GLEN is the preferred city.
 		{"59732", []StateAndCity{{"MT", "GLEN"}}},
+		// GeoNames leads over several TIGER places.
+		{"00613", []StateAndCity{{"PR", "ARECIBO"}}},
 		// One TIGER place and no USPS or GeoNames name: the sole place.
 		{"00565", []StateAndCity{{"PR", "GUAYANILLA"}}},
 		// Several TIGER places and no USPS or GeoNames name: no guess.
-		{"00613", []StateAndCity{{"PR", "ARECIBO"}}},
+		{"00634", nil},
 		{"00000", nil},
 	}
 
